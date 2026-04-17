@@ -2,7 +2,11 @@
 pragma solidity ^0.8.30;
 
 contract bankProject1 {
-    address owner;
+    error FEEIsLow(uint256 _userFee);
+
+    address public immutable bankOwner;
+    uint256 public constant FEE = 1e18;
+    uint public totalFee;
     struct accounts {
         string name;
         uint256 accountBalance;
@@ -25,13 +29,19 @@ contract bankProject1 {
     }
 
     //Create modifier
-    modifier onlyBankOwner (address _owner) public{
+    modifier onlyBankOwner (address _owner) {
         require(bankOwner == _owner, "Baba you are not the bank owner joor");
         _;
     }
-    function createAccount(string memory _name) public onlyBankOwner{
+    function createAccount(string memory _name) public payable onlyBankOwner(bankOwner){
+        //check
+        if(msg.value < FEE){
+            revert FEEIsLow(msg.value);
+        }
+        totalFee += msg.value;
+        
         //User can't create account unless he is a bank owner
-        require(msg.sender == bankOnwer, "Go and meet the bank owner to create an account for you")
+        require(msg.sender == bankOwner, "Go and meet the bank owner to create an account for you");
         differentAccounts[msg.sender] = accounts({
             name: _name,
             accountBalance: 0,
@@ -46,7 +56,8 @@ contract bankProject1 {
         //msg.value will be used
 
     function userDeposit() public payable {
-        //1. User will first pull out his bank account
+        require(msg.value > 0, "You must send more than zero amount to the bank");
+        //User will first pull out his bank account
         differentAccounts[msg.sender].accountBalance = differentAccounts[msg.sender].accountBalance + msg.value;
 
         // totalAmountInBank = totalAmountInBank + msg.value;
@@ -81,16 +92,12 @@ contract bankProject1 {
     function closeAccount() public {
         //CHECKS
         require(differentAccounts[msg.sender].accountStatus == true, "Account already closed");
-
+        //Get the balance of the account
         uint256 balance = differentAccounts[msg.sender].accountBalance;
-
-        //EFFECTS
-        differentAccounts[msg.sender].accountBalance = 0;
-        differentAccounts[msg.sender].accountStatus = false;
-        totalAmountInBank -= balance;
-
-        //INTERACTION (send remaining ETH back)
-        (bool transferSuccessful, ) = payable(msg.sender).call{value: balance}("");
-        require(transferSuccessful, "Withdrawal failed");
+        //Withdraw money from the contract for the user that want to close an account
+        userWithdraw(balance);
+        //Delete the account from the mapping after withdrawing the balance
+        delete differentAccounts[msg.sender];
+        
     }
 }
